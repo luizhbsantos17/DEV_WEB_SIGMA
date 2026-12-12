@@ -26,7 +26,7 @@ class AplControlarMovimentacao:
     """UC04 – Registrar Movimentação (RF02, RF03) e UC05 – Consultar Histórico (RF06)."""
 
     @classmethod
-    def registrar(cls, tipo, data, observacao, linhas, autor):
+    def registrar(cls, tipo, data_movimentacao, linhas, autor, observacao=""):
         """Registra uma entrada ou saída com um ou mais itens.
 
         linhas: pares (item_id, quantidade) como vieram do formulário.
@@ -40,7 +40,7 @@ class AplControlarMovimentacao:
             erros.append("Selecione o tipo da movimentação (entrada ou saída).")
 
         try:
-            data_movimentacao = para_data(data)
+            data_movimentacao = para_data(data_movimentacao)
             if data_movimentacao is None:
                 erros.append("Informe a data da movimentação.")
             elif data_movimentacao > date.today():
@@ -91,7 +91,7 @@ class AplControlarMovimentacao:
             else:
                 item.creditar(quantidade)
                 recusa = f"Item inativo ou saldo fora do limite numérico: {item.descricao}."
-            if not ItemEstoqueDAO.atualizar_saldo(item, quantidade, tipo):
+            if not ItemEstoqueDAO.atualizar_saldo(item, tipo, quantidade):
                 raise OperacaoEstoqueInvalida(recusa)
         for item, quantidade in itens:
             movimentacao.adicionar_item(item, quantidade)
@@ -110,7 +110,7 @@ class AplControlarMovimentacao:
             preenchidas += 1
 
             identificador = _ler_id(item_id)
-            item = ItemEstoqueDAO.buscar(identificador) if identificador else None
+            item = ItemEstoqueDAO.obter_por_id(identificador) if identificador else None
             if item is None or not item.ativo:
                 erros.append(f"Linha {numero}: selecione um item ativo.")
                 continue
@@ -147,12 +147,14 @@ class AplControlarMovimentacao:
         """Filtros de item, tipo e período; valores inválidos são ignorados."""
         tipo = filtros.get("tipo")
         return MovimentacaoDAO.consultar_historico(
-            item_id=_ler_id(filtros.get("item_id")),
-            tipo=tipo if tipo in Movimentacao.TIPOS else None,
-            data_inicio=data_ou_none(filtros.get("data_inicio")),
-            data_fim=data_ou_none(filtros.get("data_fim")),
-            pagina=pagina,
-            por_pagina=por_pagina,
+            {
+                "item_id": _ler_id(filtros.get("item_id")),
+                "tipo": tipo if tipo in Movimentacao.TIPOS else None,
+                "data_inicio": data_ou_none(filtros.get("data_inicio")),
+                "data_fim": data_ou_none(filtros.get("data_fim")),
+            },
+            pagina,
+            por_pagina,
         )
 
     @staticmethod

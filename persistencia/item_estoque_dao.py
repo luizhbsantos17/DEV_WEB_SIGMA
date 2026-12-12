@@ -13,7 +13,7 @@ class ItemEstoqueDAO(DAOBase):
     modelo = ItemEstoque
 
     @classmethod
-    def listar_paginado(cls, busca="", inativos=False, pagina=1, por_pagina=20):
+    def listar(cls, busca="", inativos=False, pagina=1, por_pagina=20):
         consulta = cls.modelo.query.filter(cls.modelo.ativo.is_(not inativos))
         if busca:
             consulta = consulta.filter(cls.modelo.nome.ilike(f"%{busca}%"))
@@ -38,7 +38,7 @@ class ItemEstoqueDAO(DAOBase):
         return cls.modelo.query.filter_by(ativo=True).count()
 
     @classmethod
-    def listar_fora_dos_limites(cls):
+    def listar_em_alerta(cls):
         """Itens ativos com saldo no mínimo, abaixo do médio ou acima do máximo."""
         item = cls.modelo
         return (
@@ -62,7 +62,7 @@ class ItemEstoqueDAO(DAOBase):
         )
 
     @classmethod
-    def atualizar_saldo(cls, item, quantidade, tipo):
+    def atualizar_saldo(cls, item, tipo, quantidade):
         """Grava o novo saldo com um comando condicionado ao saldo disponível.
 
         Impede saldo negativo (RN01) mesmo com acessos simultâneos. Retorna

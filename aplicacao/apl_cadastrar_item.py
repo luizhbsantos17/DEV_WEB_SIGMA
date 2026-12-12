@@ -20,14 +20,22 @@ class AplCadastrarItem:
 
     @classmethod
     def listar(cls, busca="", inativos=False, pagina=1, por_pagina=20):
-        return cls.dao.listar_paginado(busca, inativos, pagina, por_pagina)
+        return cls.dao.listar(busca, inativos, pagina, por_pagina)
 
     @classmethod
-    def buscar(cls, item_id):
-        return cls.dao.buscar(item_id)
+    def obter(cls, item_id):
+        return cls.dao.obter_por_id(item_id)
 
     @classmethod
-    def criar(cls, dados, autor=None):
+    def salvar(cls, dados, item=None, autor=None):
+        """Cadastra um item novo ou atualiza o item informado. Retorna (item, erros)."""
+        if item is None:
+            return cls._criar(dados, autor)
+        erros = cls._atualizar(item, dados)
+        return (None if erros else item), erros
+
+    @classmethod
+    def _criar(cls, dados, autor):
         """Cadastra o item. A quantidade inicial vira uma ENTRADA no histórico (RN04)."""
         valores, erros = cls.modelo.validar(dados, novo=True)
         if erros:
@@ -54,7 +62,7 @@ class AplCadastrarItem:
         return item, {}
 
     @classmethod
-    def atualizar(cls, item, dados):
+    def _atualizar(cls, item, dados):
         valores, erros = cls.modelo.validar(dados)
         if erros:
             return erros
@@ -63,7 +71,7 @@ class AplCadastrarItem:
         return {}
 
     @classmethod
-    def retirar(cls, item):
+    def excluir(cls, item):
         """RN06: item com movimentações é inativado; sem movimentações, é excluído."""
         if cls.dao.possui_movimentacoes(item):
             item.inativar()
