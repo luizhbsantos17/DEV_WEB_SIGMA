@@ -3,17 +3,21 @@ from flask import (
     abort,
     current_app,
     flash,
+    g,
     redirect,
     render_template,
     request,
     url_for,
 )
 
-from models import db
 
+def criar_blueprint_itens(nome, apl, titulo, singular):
+    """Cria o controlador (Blueprint) do cadastro de um tipo de item.
 
-def criar_blueprint_itens(nome, modelo, titulo, singular):
-    """Cria o Blueprint com o CRUD de um tipo de item (materiais ou produtos)."""
+    apl é a classe de aplicação do caso de uso (AplCadastrarMaterial ou
+    AplCadastrarProduto); o controlador não acessa a Gerência de Dados.
+    """
+    modelo = apl.modelo
     bp = Blueprint(nome, __name__, url_prefix=f"/{nome}")
     secao = {
         "nome": nome,
@@ -23,7 +27,7 @@ def criar_blueprint_itens(nome, modelo, titulo, singular):
     }
 
     def buscar_ou_404(item_id):
-        item = db.session.get(modelo, item_id)
+        item = apl.buscar(item_id)
         if item is None:
             abort(404)
         return item
@@ -48,7 +52,7 @@ def criar_blueprint_itens(nome, modelo, titulo, singular):
         busca = request.args.get("q", "").strip()
         inativos = request.args.get("status") == "inativos"
         pagina = request.args.get("pagina", 1, type=int)
-        paginacao = modelo.listar(
+        paginacao = apl.listar(
             busca, inativos, pagina, current_app.config["ITENS_POR_PAGINA"]
         )
         return render_template(
@@ -65,7 +69,7 @@ def criar_blueprint_itens(nome, modelo, titulo, singular):
 
     @bp.post("/salvar")
     def salvar():
-        item, erros = modelo.criar(request.form)
+        item, erros = apl.criar(request.form, g.usuario)
         if erros:
             flash("Corrija os campos destacados.", "danger")
             return exibir_formulario(request.form, erros)
@@ -83,7 +87,7 @@ def criar_blueprint_itens(nome, modelo, titulo, singular):
     @bp.post("/atualizar/<int:item_id>")
     def atualizar(item_id):
         item = buscar_ou_404(item_id)
-        erros = item.atualizar(request.form)
+        erros = apl.atualizar(item, request.form)
         if erros:
             flash("Corrija os campos destacados.", "danger")
             return exibir_formulario(request.form, erros, item)
@@ -94,7 +98,7 @@ def criar_blueprint_itens(nome, modelo, titulo, singular):
     def excluir(item_id):
         item = buscar_ou_404(item_id)
         descricao = item.descricao
-        if item.excluir_ou_inativar() == "inativado":
+        if apl.retirar(item) == "inativado":
             flash(
                 f'"{descricao}" possui movimentações e foi inativado em vez de excluído.',
                 "warning",
@@ -106,7 +110,7 @@ def criar_blueprint_itens(nome, modelo, titulo, singular):
     @bp.post("/reativar/<int:item_id>")
     def reativar(item_id):
         item = buscar_ou_404(item_id)
-        item.reativar()
+        apl.reativar(item)
         flash(f'"{item.descricao}" reativado.', "success")
         return redirect(url_for(f"{nome}.listar"))
 

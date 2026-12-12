@@ -1,3 +1,5 @@
+"""Componente de Gerência de Dados (CGD): conexão do SQLAlchemy com o SQLite."""
+
 import sqlite3
 import warnings
 

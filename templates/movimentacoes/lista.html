@@ -56,6 +56,7 @@
         <th>Tipo</th>
         <th>Itens</th>
         <th>Observação</th>
+        <th>Autor</th>
       </tr>
     </thead>
     <tbody>
@@ -82,6 +83,7 @@
           </ul>
         </td>
         <td>{{ movimentacao.observacao or "-" }}</td>
+        <td class="text-nowrap">{{ movimentacao.autor.login if movimentacao.autor else "-" }}</td>
       </tr>
       {% endfor %}
     </tbody>

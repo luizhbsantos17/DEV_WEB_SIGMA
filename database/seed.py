@@ -1,44 +1,54 @@
 from datetime import date, timedelta
-from decimal import Decimal
 
 import click
 from flask.cli import with_appcontext
 
-from models import ItemEstoque, ItemMovimentado, Material, Movimentacao, Produto, db
+from aplicacao.apl_cadastrar_material import AplCadastrarMaterial
+from aplicacao.apl_cadastrar_produto import AplCadastrarProduto
+from aplicacao.apl_controlar_movimentacao import AplControlarMovimentacao
 
 
 @click.command("seed")
 @with_appcontext
 def seed_command():
-    """Popula o banco com dados de exemplo para a demonstração."""
-    if ItemEstoque.query.first():
+    """Popula o banco com dados de exemplo para a demonstração.
+
+    Os dados passam pelas classes de aplicação, com as mesmas regras da interface.
+    """
+    if AplControlarMovimentacao.listar_itens():
         click.echo("O banco já possui itens; nada foi alterado.")
         return
 
     hoje = date.today()
 
+    def cadastrar(apl, dados):
+        item, erros = apl.criar(dados)
+        if erros:
+            raise click.ClickException(f"Dados de exemplo inválidos: {erros}")
+        return item
+
     def material(nome, cor, unidade, preco, minimo, composicao):
-        return Material(
-            nome=nome,
-            cor=cor,
-            unidade_medida=unidade,
-            preco=Decimal(preco),
-            estoque_minimo=Decimal(minimo),
-            composicao=composicao,
-            data_compra=hoje - timedelta(days=20),
-        )
+        return cadastrar(AplCadastrarMaterial, {
+            "nome": nome,
+            "cor": cor,
+            "unidade_medida": unidade,
+            "preco": preco,
+            "estoque_minimo": minimo,
+            "composicao": composicao,
+            "data_compra": (hoje - timedelta(days=20)).isoformat(),
+        })
 
     def produto(nome, cor, preco, minimo, genero, tamanho, categoria="Geral"):
-        return Produto(
-            nome=nome,
-            cor=cor,
-            unidade_medida="un",
-            preco=Decimal(preco),
-            estoque_minimo=Decimal(minimo),
-            genero=genero,
-            tamanho=tamanho,
-            categoria=categoria,
-        )
+        return cadastrar(AplCadastrarProduto, {
+            "nome": nome,
+            "cor": cor,
+            "unidade_medida": "un",
+            "preco": preco,
+            "estoque_minimo": minimo,
+            "genero": genero,
+            "tamanho": tamanho,
+            "categoria": categoria,
+        })
 
     malha = material(
         "Malha algodão penteado", "Branco", "m", "18.90", "30", "100% algodão"
@@ -53,7 +63,7 @@ def seed_command():
         "Elástico chato 3 cm", "Branco", "m", "1.20", "50", "Poliéster/elastano"
     )
     botao = material("Botão 4 furos", "Bege", "un", "0.15", "200", "Poliéster")
-    ziper = material("Zíper 15 cm", "Preto", "un", "1.80", "40", "Nylon")
+    material("Zíper 15 cm", "Preto", "un", "1.80", "40", "Nylon")
 
     camiseta_m = produto("Camiseta básica", "Branco", "39.90", "10", "Unissex", "M")
     camiseta_g = produto("Camiseta básica", "Branco", "39.90", "10", "Unissex", "G")
@@ -61,34 +71,16 @@ def seed_command():
     vestido = produto("Vestido infantil", "Rosa", "79.90", "4", "Feminino", "Único", "Infantil")
     bermuda = produto("Bermuda sarja", "Cáqui", "69.90", "5", "Masculino", "42")
 
-    db.session.add_all(
-        [
-            malha,
-            tricoline,
-            linha,
-            elastico,
-            botao,
-            ziper,
-            camiseta_m,
-            camiseta_g,
-            calca,
-            vestido,
-            bermuda,
-        ]
-    )
-
     def movimentar(tipo, dias_atras, observacao, linhas):
-        movimentacao = Movimentacao(
-            tipo=tipo, data=hoje - timedelta(days=dias_atras), observacao=observacao
+        _, erros = AplControlarMovimentacao.registrar(
+            tipo=tipo,
+            data=(hoje - timedelta(days=dias_atras)).isoformat(),
+            observacao=observacao,
+            linhas=[(str(item.id), quantidade) for item, quantidade in linhas],
+            autor=None,
         )
-        for item, quantidade in linhas:
-            quantidade = Decimal(quantidade)
-            movimentacao.itens.append(ItemMovimentado(item=item, quantidade=quantidade))
-            if tipo == "ENTRADA":
-                item.quantidade += quantidade
-            else:
-                item.quantidade -= quantidade
-        db.session.add(movimentacao)
+        if erros:
+            raise click.ClickException(f"Movimentação de exemplo inválida: {erros}")
 
     movimentar(
         "ENTRADA",
@@ -125,7 +117,5 @@ def seed_command():
     )
     movimentar("SAIDA", 2, "Uso na produção", [(tricoline, "15"), (botao, "300")])
 
-    bermuda.ativo = False  # item com movimentações inativado (RN06)
-
-    db.session.commit()
+    AplCadastrarProduto.retirar(bermuda)  # item com movimentações é inativado (RN06)
     click.echo("Dados de exemplo criados.")

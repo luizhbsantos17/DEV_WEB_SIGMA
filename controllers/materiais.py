@@ -1,6 +1,8 @@
+"""CtrlMateriais: cadastro de materiais (subsistema estoque)."""
+
+from aplicacao.apl_cadastrar_material import AplCadastrarMaterial
 from controllers.itens import criar_blueprint_itens
-from models import Material
 
 bp = criar_blueprint_itens(
-    "materiais", Material, titulo="Materiais", singular="Material"
+    "materiais", AplCadastrarMaterial, titulo="Materiais", singular="Material"
 )
