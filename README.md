@@ -40,7 +40,9 @@ Edite o `.env` e troque a `SECRET_KEY`. Para gerar uma chave:
 flask db upgrade
 ```
 
-O estoque começa vazio. O comando `flask seed` é opcional para demonstrações.
+O estoque começa vazio. O comando `flask seed` é opcional para demonstrações e
+precisa do administrador já criado, porque as movimentações de exemplo são
+registradas em nome dele.
 
 ## Executar
 ```bash
@@ -96,7 +98,7 @@ cada um em três camadas, numa arquitetura fechada (cada camada usa só a de bai
 | RN03: movimentações definitivas | sem rotas de exclusão + listener que bloqueia delete/update |
 | RN04: saldo só muda por movimentação | quantidade fora de `CAMPOS_PERMITIDOS` |
 | RN05: avisos conforme os limites do item | Saldo ≤ mínimo, entre mínimo e médio ou acima do máximo |
-| RN06: item com movimentação é inativado | `AplCadastrarItem.retirar` |
+| RN06: item com movimentação é inativado | `AplCadastrarItem.excluir` |
 
 ## Segurança e correspondência com o barema
 | Barema (CI4) | SIGMA (Flask) |

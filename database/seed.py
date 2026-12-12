@@ -6,6 +6,7 @@ from flask.cli import with_appcontext
 from aplicacao.apl_cadastrar_material import AplCadastrarMaterial
 from aplicacao.apl_cadastrar_produto import AplCadastrarProduto
 from aplicacao.apl_controlar_movimentacao import AplControlarMovimentacao
+from persistencia.usuario_dao import UsuarioDAO
 
 
 @click.command("seed")
@@ -14,15 +15,24 @@ def seed_command():
     """Popula o banco com dados de exemplo para a demonstração.
 
     Os dados passam pelas classes de aplicação, com as mesmas regras da interface.
+    As movimentações de exemplo são registradas em nome do administrador (RNF04),
+    por isso ele precisa existir antes.
     """
     if AplControlarMovimentacao.listar_itens():
         click.echo("O banco já possui itens; nada foi alterado.")
         return
 
+    autor = UsuarioDAO.obter_administrador()
+    if autor is None:
+        raise click.ClickException(
+            "Crie o administrador antes (primeiro acesso pelo navegador ou "
+            "'flask criar-admin admin') e rode 'flask seed' de novo."
+        )
+
     hoje = date.today()
 
     def cadastrar(apl, dados):
-        item, erros = apl.criar(dados)
+        item, erros = apl.salvar(dados, autor=autor)
         if erros:
             raise click.ClickException(f"Dados de exemplo inválidos: {erros}")
         return item
@@ -74,10 +84,10 @@ def seed_command():
     def movimentar(tipo, dias_atras, observacao, linhas):
         _, erros = AplControlarMovimentacao.registrar(
             tipo=tipo,
-            data=(hoje - timedelta(days=dias_atras)).isoformat(),
-            observacao=observacao,
+            data_movimentacao=(hoje - timedelta(days=dias_atras)).isoformat(),
             linhas=[(str(item.id), quantidade) for item, quantidade in linhas],
-            autor=None,
+            autor=autor,
+            observacao=observacao,
         )
         if erros:
             raise click.ClickException(f"Movimentação de exemplo inválida: {erros}")
@@ -117,5 +127,5 @@ def seed_command():
     )
     movimentar("SAIDA", 2, "Uso na produção", [(tricoline, "15"), (botao, "300")])
 
-    AplCadastrarProduto.retirar(bermuda)  # item com movimentações é inativado (RN06)
+    AplCadastrarProduto.excluir(bermuda)  # item com movimentações é inativado (RN06)
     click.echo("Dados de exemplo criados.")

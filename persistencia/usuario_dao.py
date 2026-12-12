@@ -11,15 +11,21 @@ class UsuarioDAO(DAOBase):
     modelo = Usuario
 
     @classmethod
-    def buscar_por_login(cls, login):
+    def obter_por_login(cls, login):
         return Usuario.query.filter_by(login=login).one_or_none()
 
     @classmethod
     def administrador_existe(cls):
         consulta = (
-            select(Usuario.id).where(Usuario.perfil == PerfilUsuario.ADMIN.value).limit(1)
+            select(Usuario.id).where(Usuario.perfil == PerfilUsuario.ADMINISTRADOR.value).limit(1)
         )
         return db.session.scalar(consulta) is not None
+
+    @classmethod
+    def obter_administrador(cls):
+        return Usuario.query.filter_by(
+            perfil=PerfilUsuario.ADMINISTRADOR.value, ativo=True
+        ).order_by(Usuario.id).first()
 
     @classmethod
     def listar_funcionarios(cls):
@@ -34,11 +40,11 @@ class UsuarioDAO(DAOBase):
         """Insere o administrador só se ainda não houver nenhum. Retorna se inseriu."""
         tabela = Usuario.__table__
         administrador = (
-            select(tabela.c.id).where(tabela.c.perfil == PerfilUsuario.ADMIN.value).exists()
+            select(tabela.c.id).where(tabela.c.perfil == PerfilUsuario.ADMINISTRADOR.value).exists()
         )
         # A verificação faz parte do INSERT para serializar a criação no SQLite.
         cadastro = select(
-            literal(login), literal(senha_hash), literal(PerfilUsuario.ADMIN.value),
+            literal(login), literal(senha_hash), literal(PerfilUsuario.ADMINISTRADOR.value),
             literal(True), literal(False), literal(uuid4().hex),
         ).where(~administrador)
         comando = tabela.insert().from_select(

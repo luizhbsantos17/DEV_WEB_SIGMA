@@ -15,7 +15,7 @@ def verificar_administrador():
 
 
 def buscar_funcionario(usuario_id):
-    funcionario = AplGerenciarFuncionarios.buscar(usuario_id)
+    funcionario = AplGerenciarFuncionarios.obter(usuario_id)
     if funcionario is None:
         abort(404)
     return funcionario
@@ -31,7 +31,7 @@ def funcionarios():
 @bp.post("/funcionarios")
 def criar_funcionario():
     try:
-        funcionario = AplGerenciarFuncionarios.criar(
+        funcionario = AplGerenciarFuncionarios.cadastrar(
             request.form.get("login"), request.form.get("senha", "")
         )
     except ErroAplicacao as erro:
@@ -48,7 +48,10 @@ def status_funcionario(usuario_id):
     if status not in ("0", "1"):
         abort(400)
     try:
-        AplGerenciarFuncionarios.alterar_situacao(funcionario, status == "1")
+        if status == "1":
+            AplGerenciarFuncionarios.ativar(funcionario)
+        else:
+            AplGerenciarFuncionarios.inativar(funcionario)
     except ErroAplicacao as erro:
         flash(str(erro), "warning")
     else:

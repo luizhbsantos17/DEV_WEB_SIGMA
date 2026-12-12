@@ -23,7 +23,7 @@ def verificar_acesso():
         return
 
     usuario_id = session.get("usuario_id")
-    usuario = AplControlarAcesso.usuario_da_sessao(usuario_id, session.get("versao_sessao"))
+    usuario = AplControlarAcesso.obter_usuario_da_sessao(usuario_id, session.get("versao_sessao"))
     if usuario:
         g.usuario = usuario
     else:

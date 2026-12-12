@@ -27,7 +27,7 @@ def criar_blueprint_itens(nome, apl, titulo, singular):
     }
 
     def buscar_ou_404(item_id):
-        item = apl.buscar(item_id)
+        item = apl.obter(item_id)
         if item is None:
             abort(404)
         return item
@@ -69,7 +69,7 @@ def criar_blueprint_itens(nome, apl, titulo, singular):
 
     @bp.post("/salvar")
     def salvar():
-        item, erros = apl.criar(request.form, g.usuario)
+        item, erros = apl.salvar(request.form, autor=g.usuario)
         if erros:
             flash("Corrija os campos destacados.", "danger")
             return exibir_formulario(request.form, erros)
@@ -87,7 +87,7 @@ def criar_blueprint_itens(nome, apl, titulo, singular):
     @bp.post("/atualizar/<int:item_id>")
     def atualizar(item_id):
         item = buscar_ou_404(item_id)
-        erros = apl.atualizar(item, request.form)
+        _, erros = apl.salvar(request.form, item)
         if erros:
             flash("Corrija os campos destacados.", "danger")
             return exibir_formulario(request.form, erros, item)
@@ -98,7 +98,7 @@ def criar_blueprint_itens(nome, apl, titulo, singular):
     def excluir(item_id):
         item = buscar_ou_404(item_id)
         descricao = item.descricao
-        if apl.retirar(item) == "inativado":
+        if apl.excluir(item) == "inativado":
             flash(
                 f'"{descricao}" possui movimentações e foi inativado em vez de excluído.',
                 "warning",

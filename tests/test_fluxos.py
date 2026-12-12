@@ -237,11 +237,11 @@ class FluxosTest(unittest.TestCase):
         self.comando("criar-admin", "admin", entrada=f"{senha}\n{senha}\n")
         dados = {"unidade_medida": "un", "estoque_minimo": "0"}
         with self.app.app_context():
-            material, erros = AplCadastrarMaterial.criar({
+            material, erros = AplCadastrarMaterial.salvar({
                 **dados, "nome": "Algodão", "cor": "Azul", "composicao": "100% algodão",
             })
             self.assertFalse(erros)
-            produto, erros = AplCadastrarProduto.criar({
+            produto, erros = AplCadastrarProduto.salvar({
                 **dados, "nome": "Camiseta", "tamanho": "P", "genero": "Unissex",
             })
             self.assertFalse(erros)
@@ -284,9 +284,9 @@ class FluxosTest(unittest.TestCase):
         with self.app.app_context():
             dados = {"composicao": "Algodão", "unidade_medida": "m", "estoque_minimo": "2",
                      "estoque_medio": "5", "estoque_maximo": "10"}
-            primeiro, erros = AplCadastrarMaterial.criar({**dados, "nome": "Malha", "quantidade_inicial": "10"})
+            primeiro, erros = AplCadastrarMaterial.salvar({**dados, "nome": "Malha", "quantidade_inicial": "10"})
             self.assertFalse(erros)
-            segundo, erros = AplCadastrarMaterial.criar({**dados, "nome": "Linha", "quantidade_inicial": "2"})
+            segundo, erros = AplCadastrarMaterial.salvar({**dados, "nome": "Linha", "quantidade_inicial": "2"})
             self.assertFalse(erros)
             ids = (primeiro.id, segundo.id)
             self.assertFalse(primeiro.acima_do_maximo)
@@ -298,8 +298,8 @@ class FluxosTest(unittest.TestCase):
         def registrar(tipo, linhas):
             with self.app.app_context():
                 movimentacao, erros = AplControlarMovimentacao.registrar(
-                    tipo, data.isoformat(), "",
-                    [(str(item_id), quantidade) for item_id, quantidade in linhas], None,
+                    tipo, data.isoformat(),
+                    [(str(item_id), quantidade) for item_id, quantidade in linhas], None, "",
                 )
                 if movimentacao:
                     self.assertEqual(movimentacao.data, data)

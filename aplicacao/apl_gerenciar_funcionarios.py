@@ -17,21 +17,21 @@ class AplGerenciarFuncionarios:
         return UsuarioDAO.listar_funcionarios()
 
     @staticmethod
-    def buscar(usuario_id):
+    def obter(usuario_id):
         """Conta de funcionário; contas de administrador não são gerenciadas aqui."""
-        funcionario = UsuarioDAO.buscar(usuario_id)
+        funcionario = UsuarioDAO.obter_por_id(usuario_id)
         if funcionario is None or funcionario.administrador:
             return None
         return funcionario
 
     @staticmethod
-    def criar(login, senha_temporaria):
+    def cadastrar(login, senha_temporaria):
         login = normalizar_login(login)
         erro = erro_login(login) or erro_senha(senha_temporaria)
         if erro:
             raise DadosInvalidos(erro)
         funcionario = Usuario(login=login, perfil=PerfilUsuario.FUNCIONARIO.value)
-        funcionario.definir_senha(senha_temporaria, temporaria=True)
+        funcionario.alterar_senha(senha_temporaria, temporaria=True)
         try:
             UsuarioDAO.salvar(funcionario)
             transacao.confirmar()
@@ -41,9 +41,14 @@ class AplGerenciarFuncionarios:
         return funcionario
 
     @staticmethod
-    def alterar_situacao(funcionario, ativo):
-        """Ativa ou inativa a conta. A inativação encerra as sessões e preserva a autoria."""
-        funcionario.ativo = ativo
+    def ativar(funcionario):
+        funcionario.ativar()
+        AplGerenciarFuncionarios._confirmar()
+
+    @staticmethod
+    def inativar(funcionario):
+        """A inativação encerra as sessões e preserva a autoria dos registros."""
+        funcionario.inativar()
         AplGerenciarFuncionarios._confirmar()
 
     @staticmethod
@@ -51,7 +56,7 @@ class AplGerenciarFuncionarios:
         erro = erro_senha(senha_temporaria)
         if erro:
             raise DadosInvalidos(erro)
-        funcionario.definir_senha(senha_temporaria, temporaria=True)
+        funcionario.alterar_senha(senha_temporaria, temporaria=True)
         AplGerenciarFuncionarios._confirmar()
 
     @staticmethod

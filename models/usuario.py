@@ -17,7 +17,7 @@ _hash_ausente = _hasher.hash(uuid4().hex)
 
 
 class PerfilUsuario(str, Enum):
-    ADMIN = "admin"
+    ADMINISTRADOR = "admin"
     FUNCIONARIO = "funcionario"
 
 
@@ -60,15 +60,22 @@ class Usuario(db.Model):
 
     @property
     def administrador(self):
-        return self.perfil == PerfilUsuario.ADMIN.value
+        return self.perfil == PerfilUsuario.ADMINISTRADOR.value
 
     @staticmethod
     def gerar_hash(senha):
         return _hasher.hash(senha)
 
-    def definir_senha(self, senha, temporaria=False):
-        self.senha_hash = self.gerar_hash(senha)
+    def alterar_senha(self, nova_senha, temporaria=False):
+        self.senha_hash = self.gerar_hash(nova_senha)
         self.troca_obrigatoria = temporaria
+
+    def ativar(self):
+        self.ativo = True
+
+    def inativar(self):
+        """A conta deixa de entrar no sistema, mas continua como autora dos registros."""
+        self.ativo = False
 
     @staticmethod
     def verificar_senha(usuario, senha):

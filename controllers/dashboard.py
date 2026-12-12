@@ -10,4 +10,4 @@ bp = Blueprint("dashboard", __name__)
 @bp.get("/")
 @bp.get("/dashboard")
 def index():
-    return render_template("dashboard/index.html", resumo=AplConsultarDashboard.consultar())
+    return render_template("dashboard/index.html", resumo=AplConsultarDashboard.consultar_dashboard())

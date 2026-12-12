@@ -68,10 +68,10 @@ def registrar():
     else:
         movimentacao, erros = AplControlarMovimentacao.registrar(
             tipo=request.form.get("tipo"),
-            data=request.form.get("data"),
-            observacao=request.form.get("observacao"),
+            data_movimentacao=request.form.get("data"),
             linhas=list(zip(ids, quantidades)),
             autor=g.usuario,
+            observacao=request.form.get("observacao"),
         )
     if erros:
         linhas = [

@@ -11,7 +11,7 @@ class DAOBase:
     modelo = None
 
     @classmethod
-    def buscar(cls, objeto_id):
+    def obter_por_id(cls, objeto_id):
         return db.session.get(cls.modelo, objeto_id)
 
     @classmethod

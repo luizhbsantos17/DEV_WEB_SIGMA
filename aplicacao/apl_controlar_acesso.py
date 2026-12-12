@@ -11,9 +11,9 @@ class AplControlarAcesso:
     """UC06 – Efetuar Login e UC07 – Trocar Senha (RNF04)."""
 
     @staticmethod
-    def usuario_da_sessao(usuario_id, versao_sessao):
+    def obter_usuario_da_sessao(usuario_id, versao_sessao):
         """Usuário ativo dono da sessão, ou None se a sessão não vale mais."""
-        usuario = UsuarioDAO.buscar(usuario_id) if usuario_id else None
+        usuario = UsuarioDAO.obter_por_id(usuario_id) if usuario_id else None
         if usuario and usuario.ativo and usuario.versao_sessao == versao_sessao:
             return usuario
         return None
@@ -23,7 +23,7 @@ class AplControlarAcesso:
         """Retorna o usuário se login e senha conferem e a conta está ativa."""
         usuario = None
         if not erro_login(login):
-            usuario = UsuarioDAO.buscar_por_login(login)
+            usuario = UsuarioDAO.obter_por_login(login)
         # A senha é sempre conferida, com ou sem usuário, para não revelar logins.
         senha_valida = Usuario.verificar_senha(usuario, senha)
         if usuario and usuario.ativo and senha_valida:
@@ -49,7 +49,7 @@ class AplControlarAcesso:
         except IntegrityError as erro_banco:
             transacao.desfazer()
             raise LoginEmUso(f"O login {login} já está em uso.") from erro_banco
-        return UsuarioDAO.buscar_por_login(login) if criado else None
+        return UsuarioDAO.obter_por_login(login) if criado else None
 
     @staticmethod
     def trocar_senha(usuario, atual, nova, confirmacao):
@@ -63,7 +63,7 @@ class AplControlarAcesso:
         if erro:
             raise DadosInvalidos(erro)
 
-        usuario.definir_senha(nova)
+        usuario.alterar_senha(nova)
         try:
             transacao.confirmar()
         except StaleDataError as erro_banco:
