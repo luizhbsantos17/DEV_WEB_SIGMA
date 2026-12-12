@@ -1,17 +1,24 @@
 import re
+from enum import Enum
 from uuid import uuid4
 
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
-from sqlalchemy import CheckConstraint, literal, select
 
-from models.db import db
+from sqlalchemy import CheckConstraint
+
+from persistencia.db import db
 
 SENHA_MINIMA = 8
 SENHA_MAXIMA = 128
 
 _hasher = PasswordHasher()
 _hash_ausente = _hasher.hash(uuid4().hex)
+
+
+class PerfilUsuario(str, Enum):
+    ADMIN = "admin"
+    FUNCIONARIO = "funcionario"
 
 
 def normalizar_login(login):
@@ -31,6 +38,8 @@ def erro_senha(senha):
 
 
 class Usuario(db.Model):
+    """Conta de acesso. A inativação preserva a autoria dos registros."""
+
     __tablename__ = "usuarios"
     __table_args__ = (
         CheckConstraint("perfil IN ('admin', 'funcionario')", name="ck_usuario_perfil"),
@@ -51,32 +60,14 @@ class Usuario(db.Model):
 
     @property
     def administrador(self):
-        return self.perfil == "admin"
+        return self.perfil == PerfilUsuario.ADMIN.value
 
-    @classmethod
-    def administrador_existe(cls):
-        consulta = select(cls.id).where(cls.perfil == "admin").limit(1)
-        return db.session.scalar(consulta) is not None
-
-    @classmethod
-    def criar_primeiro_administrador(cls, login, senha):
-        tabela = cls.__table__
-        administrador = select(tabela.c.id).where(tabela.c.perfil == "admin").exists()
-        # A verificação faz parte do INSERT para serializar a criação no SQLite.
-        cadastro = select(
-            literal(login), literal(_hasher.hash(senha)), literal("admin"),
-            literal(True), literal(False), literal(uuid4().hex),
-        ).where(~administrador)
-        comando = tabela.insert().from_select(
-            ["login", "senha_hash", "perfil", "ativo", "troca_obrigatoria", "versao_sessao"],
-            cadastro,
-        )
-        criado = db.session.execute(comando).rowcount == 1
-        db.session.commit()
-        return criado
+    @staticmethod
+    def gerar_hash(senha):
+        return _hasher.hash(senha)
 
     def definir_senha(self, senha, temporaria=False):
-        self.senha_hash = _hasher.hash(senha)
+        self.senha_hash = self.gerar_hash(senha)
         self.troca_obrigatoria = temporaria
 
     @staticmethod

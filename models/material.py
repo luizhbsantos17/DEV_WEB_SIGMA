@@ -1,5 +1,5 @@
 from models.conversores import texto
-from models.db import db
+from persistencia.db import db
 from models.item_estoque import ItemEstoque
 
 

@@ -9,12 +9,14 @@ from threading import Barrier
 from unittest.mock import patch
 
 from sqlalchemy import text
-from werkzeug.datastructures import MultiDict
 
 from app import create_app
 from config import Config
-from models import ItemEstoque, Material, Movimentacao, Produto, db
-from models.usuario import Usuario
+from aplicacao import (
+    AplCadastrarMaterial, AplCadastrarProduto, AplControlarAcesso, AplControlarMovimentacao,
+)
+from models import ItemEstoque, Material, Movimentacao, Produto, Usuario
+from persistencia.db import db
 
 
 class FluxosTest(unittest.TestCase):
@@ -96,7 +98,9 @@ class FluxosTest(unittest.TestCase):
         def criar(login):
             with self.app.app_context():
                 barreira.wait()
-                return Usuario.criar_primeiro_administrador(login, "senha concorrente de teste")
+                return AplControlarAcesso.criar_primeiro_administrador(
+                    login, "senha concorrente de teste"
+                ) is not None
 
         with ThreadPoolExecutor(max_workers=2) as pool:
             resultados = list(pool.map(criar, ("admin", "administrador")))
@@ -180,6 +184,13 @@ class FluxosTest(unittest.TestCase):
         self.assertIn("Registrada em", historico)
         self.assertIn(ontem.strftime("%d/%m/%Y"), historico)
         self.assertIn(date.today().strftime("%d/%m/%Y"), historico)
+        self.assertIn("<th>Autor</th>", historico)
+        self.assertIn("funcionario2", historico)
+        with self.app.app_context():
+            entrada = Movimentacao.query.order_by(Movimentacao.id.desc()).first()
+            self.assertEqual(entrada.autor.login, "funcionario2")
+            inicial = Movimentacao.query.order_by(Movimentacao.id).first()
+            self.assertEqual(inicial.autor.login, "funcionario1")
 
         self.post(admin, f"/admin/funcionarios/{primeiro}/senha", {
             "senha": "senha temporaria redefinida",
@@ -226,11 +237,11 @@ class FluxosTest(unittest.TestCase):
         self.comando("criar-admin", "admin", entrada=f"{senha}\n{senha}\n")
         dados = {"unidade_medida": "un", "estoque_minimo": "0"}
         with self.app.app_context():
-            material, erros = Material.criar({
+            material, erros = AplCadastrarMaterial.criar({
                 **dados, "nome": "Algodão", "cor": "Azul", "composicao": "100% algodão",
             })
             self.assertFalse(erros)
-            produto, erros = Produto.criar({
+            produto, erros = AplCadastrarProduto.criar({
                 **dados, "nome": "Camiseta", "tamanho": "P", "genero": "Unissex",
             })
             self.assertFalse(erros)
@@ -273,9 +284,9 @@ class FluxosTest(unittest.TestCase):
         with self.app.app_context():
             dados = {"composicao": "Algodão", "unidade_medida": "m", "estoque_minimo": "2",
                      "estoque_medio": "5", "estoque_maximo": "10"}
-            primeiro, erros = Material.criar({**dados, "nome": "Malha", "quantidade_inicial": "10"})
+            primeiro, erros = AplCadastrarMaterial.criar({**dados, "nome": "Malha", "quantidade_inicial": "10"})
             self.assertFalse(erros)
-            segundo, erros = Material.criar({**dados, "nome": "Linha", "quantidade_inicial": "2"})
+            segundo, erros = AplCadastrarMaterial.criar({**dados, "nome": "Linha", "quantidade_inicial": "2"})
             self.assertFalse(erros)
             ids = (primeiro.id, segundo.id)
             self.assertFalse(primeiro.acima_do_maximo)
@@ -286,11 +297,10 @@ class FluxosTest(unittest.TestCase):
 
         def registrar(tipo, linhas):
             with self.app.app_context():
-                form = MultiDict([("tipo", tipo), ("data", data.isoformat())])
-                for item_id, quantidade in linhas:
-                    form.add("item_id", str(item_id))
-                    form.add("quantidade", quantidade)
-                movimentacao, erros = Movimentacao.registrar(form)
+                movimentacao, erros = AplControlarMovimentacao.registrar(
+                    tipo, data.isoformat(), "",
+                    [(str(item_id), quantidade) for item_id, quantidade in linhas], None,
+                )
                 if movimentacao:
                     self.assertEqual(movimentacao.data, data)
                     self.assertEqual(movimentacao.criado_em.date(), date.today())
@@ -298,14 +308,14 @@ class FluxosTest(unittest.TestCase):
 
         def simultaneas(tipo, quantidade):
             barreira = Barrier(2, timeout=5)
-            ler_linhas = Movimentacao._ler_linhas
+            validar_linhas = AplControlarMovimentacao._validar_linhas
 
             def aguardar(dados, erros):
-                linhas = ler_linhas(dados, erros)
+                linhas = validar_linhas(dados, erros)
                 barreira.wait()
                 return linhas
 
-            with patch.object(Movimentacao, "_ler_linhas", side_effect=aguardar):
+            with patch.object(AplControlarMovimentacao, "_validar_linhas", side_effect=aguardar):
                 with ThreadPoolExecutor(max_workers=2) as pool:
                     futuros = [
                         pool.submit(registrar, tipo, [(ids[0], quantidade)]) for _ in range(2)

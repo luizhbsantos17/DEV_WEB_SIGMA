@@ -6,11 +6,12 @@ from flask_migrate import Migrate
 from flask_wtf.csrf import CSRFError, CSRFProtect
 
 from config import BASE_DIR, Config
-from models import CATEGORIAS, GENEROS, TAMANHOS_SUGERIDOS, UNIDADES, db
+from models import CATEGORIAS, GENEROS, TAMANHOS_SUGERIDOS, UNIDADES
 from models.conversores import (
     formatar_data, formatar_data_hora, formatar_moeda, formatar_numero,
 )
 from models.usuario import SENHA_MAXIMA, SENHA_MINIMA
+from persistencia.db import db
 
 migrate = Migrate()
 csrf = CSRFProtect()
@@ -29,7 +30,7 @@ def create_app(config_class=Config):
 
     db.init_app(app)
     migrate.init_app(app, db, render_as_batch=True)
-    from controllers.auth import criar_admin, verificar_acesso
+    from controllers.acesso import criar_admin, verificar_acesso
 
     app.before_request(verificar_acesso)
     csrf.init_app(app)
@@ -47,14 +48,19 @@ def create_app(config_class=Config):
 
 
 def registrar_blueprints(app):
-    from controllers.auth import admin_bp
-    from controllers.auth import bp as auth_bp
+    # Subsistema acesso
+    from controllers.acesso import bp as acesso_bp
+    from controllers.funcionarios import bp as funcionarios_bp
+
+    # Subsistema estoque
     from controllers.dashboard import bp as dashboard_bp
     from controllers.materiais import bp as materiais_bp
     from controllers.movimentacoes import bp as movimentacoes_bp
     from controllers.produtos import bp as produtos_bp
 
-    for blueprint in (auth_bp, admin_bp, dashboard_bp, materiais_bp, produtos_bp, movimentacoes_bp):
+    for blueprint in (
+        acesso_bp, funcionarios_bp, dashboard_bp, materiais_bp, produtos_bp, movimentacoes_bp,
+    ):
         app.register_blueprint(blueprint)
 
 

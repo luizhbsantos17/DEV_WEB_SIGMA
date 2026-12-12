@@ -1,19 +1,23 @@
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import CheckConstraint, or_
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import CheckConstraint
 
 from models.conversores import (
+    LIMITE_ESTOQUE,
     decimal_cabe_no_estoque,
     decimal_para_formulario,
     para_data,
     para_decimal,
     texto,
 )
-from models.db import db
+from persistencia.db import db
 
 UNIDADES = ["un", "m", "kg", "g", "rolo", "cx", "pç", "par"]
+
+
+class OperacaoEstoqueInvalida(Exception):
+    """Entrada ou saída recusada pelas regras do item de estoque."""
 
 
 class ItemEstoque(db.Model):
@@ -91,13 +95,42 @@ class ItemEstoque(db.Model):
             and self.quantidade > self.estoque_maximo
         )
 
-    def possui_movimentacoes(self):
-        from models.movimentacao import ItemMovimentado
+    # ---------- regras do item ----------
+    def creditar(self, quantidade):
+        """Confere se a entrada é aceita e devolve o saldo resultante.
 
-        return (
-            db.session.query(ItemMovimentado.id).filter_by(item_id=self.id).first()
-            is not None
-        )
+        A gravação do saldo é feita pela Camada de Gerência de Dados, por um
+        comando condicionado ao saldo disponível (ItemEstoqueDAO.atualizar_saldo).
+        """
+        self._conferir_operacao(quantidade)
+        novo_saldo = self.quantidade + quantidade
+        if novo_saldo > LIMITE_ESTOQUE:
+            raise OperacaoEstoqueInvalida(
+                f"Item inativo ou saldo fora do limite numérico: {self.descricao}."
+            )
+        return novo_saldo
+
+    def debitar(self, quantidade):
+        """Confere se a saída é aceita (RN01: saldo nunca negativo) e devolve o novo saldo."""
+        self._conferir_operacao(quantidade)
+        if quantidade > self.quantidade:
+            raise OperacaoEstoqueInvalida(f"Saldo insuficiente: {self.descricao}.")
+        return self.quantidade - quantidade
+
+    def _conferir_operacao(self, quantidade):
+        if not self.ativo:
+            raise OperacaoEstoqueInvalida(f"Item inativo: {self.descricao}.")
+        if quantidade <= 0:
+            raise OperacaoEstoqueInvalida(
+                f"Informe uma quantidade maior que zero para {self.descricao}."
+            )
+
+    def inativar(self):
+        """RN06: item com histórico é inativado para preservar as referências."""
+        self.ativo = False
+
+    def reativar(self):
+        self.ativo = True
 
     # ---------- validação ----------
     @classmethod
@@ -208,107 +241,4 @@ class ItemEstoque(db.Model):
             "estoque_minimo": decimal_para_formulario(self.estoque_minimo),
             "estoque_medio": decimal_para_formulario(self.estoque_medio),
             "estoque_maximo": decimal_para_formulario(self.estoque_maximo),
-        }
-
-    # ---------- operações ----------
-    @classmethod
-    def criar(cls, dados):
-        """Cadastra o item. A quantidade inicial vira uma ENTRADA no histórico (RN04)."""
-        from models.movimentacao import ItemMovimentado, Movimentacao
-
-        valores, erros = cls.validar(dados, novo=True)
-        if erros:
-            return None, erros
-
-        item = cls()
-        item.preencher(valores)
-        db.session.add(item)
-
-        quantidade_inicial = valores.get("quantidade_inicial")
-        if quantidade_inicial:
-            movimentacao = Movimentacao(
-                tipo="ENTRADA",
-                data=valores["data_compra"] or date.today(),
-                observacao="Saldo inicial do cadastro",
-            )
-            movimentacao.itens.append(
-                ItemMovimentado(item=item, quantidade=quantidade_inicial)
-            )
-            item.quantidade = quantidade_inicial
-            db.session.add(movimentacao)
-
-        db.session.commit()
-        return item, {}
-
-    def atualizar(self, dados):
-        valores, erros = self.validar(dados)
-        if erros:
-            return erros
-        self.preencher(valores)
-        db.session.commit()
-        return {}
-
-    def excluir_ou_inativar(self):
-        """RN06 / D2: item com movimentações é inativado; sem movimentações, é excluído."""
-        if self.possui_movimentacoes():
-            self.ativo = False
-            db.session.commit()
-            return "inativado"
-        db.session.delete(self)
-        try:
-            db.session.commit()
-        except IntegrityError:
-            db.session.rollback()
-            if not self.possui_movimentacoes():
-                raise
-            self.ativo = False
-            db.session.commit()
-            return "inativado"
-        return "excluido"
-
-    def reativar(self):
-        self.ativo = True
-        db.session.commit()
-
-    # ---------- consultas ----------
-    @classmethod
-    def listar(cls, busca="", inativos=False, pagina=1, por_pagina=20):
-        consulta = cls.query.filter(cls.ativo.is_(not inativos))
-        if busca:
-            consulta = consulta.filter(cls.nome.ilike(f"%{busca}%"))
-        return consulta.order_by(cls.nome).paginate(
-            page=pagina, per_page=por_pagina, error_out=False
-        )
-
-    @classmethod
-    def ativos(cls):
-        return cls.query.filter_by(ativo=True).order_by(cls.tipo, cls.nome).all()
-
-    @classmethod
-    def todos(cls):
-        return cls.query.order_by(cls.nome).all()
-
-    @classmethod
-    def resumo(cls):
-        from models.material import Material
-        from models.produto import Produto
-
-        alertas = (
-            cls.query.filter(
-                cls.ativo.is_(True),
-                or_(
-                    cls.quantidade <= cls.estoque_minimo,
-                    cls.quantidade < cls.estoque_medio,
-                    cls.quantidade > cls.estoque_maximo,
-                ),
-            )
-            .order_by(cls.nome)
-            .all()
-        )
-        return {
-            "total_materiais": Material.query.filter_by(ativo=True).count(),
-            "total_produtos": Produto.query.filter_by(ativo=True).count(),
-            "alertas_baixo": [item for item in alertas if item.em_alerta],
-            "alertas_medio": [item for item in alertas if item.abaixo_do_medio],
-            "alertas_maximo": [item for item in alertas if item.acima_do_maximo],
         }
